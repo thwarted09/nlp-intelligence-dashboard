@@ -1,0 +1,108 @@
+{
+  "planHash": "d1f3600659f8d2dbaa9a4337ac02b0e38c7404bf959f070ede81888125c84a06",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-27T14:57:29.0328082Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 9023,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E nlp-dashboard@0.0.0 build\r\n\u003E tsc \u0026\u0026 vite build\r\n\r\n\u001B[36mvite v8.3.4 \u001B[32mbuilding client environment for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u2713 1935 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\ndist/index.html                   1.27 kB \u2502 gzip:   0.71 kB\r\ndist/assets/index-_OCD6zX-.css   67.04 kB \u2502 gzip:  10.51 kB\r\ndist/assets/index-CYp3YmkO.js   407.93 kB \u2502 gzip: 118.76 kB\r\n\r\n\u001B[32m\u2713 built in 452ms\u001B[39m\r\n",
+        "durationMs": 6185
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E nlp-dashboard@0.0.0 test\r\n\u003E node --test src/components/dataset/documentInspection.test.js\r\n\r\nTAP version 13\r\n# Subtest: generic MongoDB document inspection\r\n    # Subtest: discovers fields across different document shapes without fixed schema assumptions\r\n    ok 1 - discovers fields across different document shapes without fixed schema assumptions\r\n      ---\r\n      duration_ms: 1.5167\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: uses only fields present on a rawMongo-less record and does not invent fields\r\n    ok 2 - uses only fields present on a rawMongo-less record and does not invent fields\r\n      ---\r\n      duration_ms: 0.1907\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: returns missing values distinctly and formats nulls, primitives, objects, and arrays\r\n    ok 3 - returns missing values distinctly and formats nulls, primitives, objects, and arrays\r\n      ---\r\n      duration_ms: 0.4001\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: caps the number of table fields for very wide documents\r\n    ok 4 - caps the number of table fields for very wide documents\r\n      ---\r\n      duration_ms: 1.2742\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: limits cell previews for large values\r\n    ok 5 - limits cell previews for large values\r\n      ---\r\n      duration_ms: 0.1786\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: previews large arrays without serializing every element into a table cell\r\n    ok 6 - previews large arrays without serializing every element into a table cell\r\n      ---\r\n      duration_ms: 1.5883\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: preserves nested arrays and serialized MongoDB values in the original JSON view\r\n    ok 7 - preserves nested arrays and serialized MongoDB values in the original JSON view\r\n      ---\r\n      duration_ms: 0.3449\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: formats deeply nested documents and safely handles unstringifiable values\r\n    ok 8 - formats deeply nested documents and safely handles unstringifiable values\r\n      ---\r\n      duration_ms: 0.386\r\n      type: \u0027test\u0027\r\n      ...\r\n    1..8\r\nok 1 - generic MongoDB document inspection\r\n  ---\r\n  duration_ms: 8.5758\r\n  type: \u0027suite\u0027\r\n  ...\r\n1..1\r\n# tests 8\r\n# suites 1\r\n# pass 8\r\n# fail 0\r\n# cancelled 0\r\n# skipped 0\r\n# todo 0\r\n# duration_ms 661.638\r\n",
+        "durationMs": 2937,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "dev-server-home-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\n\u003Chtml lang=\u0022en\u0022 class=\u0022dark\u0022\u003E\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\n    \u003Cmeta charset=\u0022UTF-8\u0022 /\u003E\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022data:image/svg\u002Bxml,\u003Csvg xmlns=\u0027http://www.w3.org/2000/svg\u0027 viewBox=\u00270 0 24 24\u0027 fill=\u0027none\u0027 stroke=\u0027%2338bdf8\u0027 stroke-width=\u00272\u0027 stroke-linecap=\u0027round\u0027 stroke-linejoin=\u0027round\u0027\u003E\u003Cpath d=\u0027M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z\u0027/\u003E\u003Cpath d=\u0027M12 6v6l4 2\u0027/\u003E\u003C/svg\u003E\u0022 /\u003E\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022 /\u003E\n    \u003Ctitle\u003EIntelNLP Studio \u2014 Intelligence Collection \u0026 Perception Testing Workspace\u003C/title\u003E\n    \u003C!-- Fonts --\u003E\n    \u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.googleapis.com\u0022\u003E\n    \u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.gstatic.com\u0022 crossorigin\u003E\n    \u003Clink href=\u0022https://fonts.googleapis.com/css2?family=JetBrains\u002BMono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400\u0026family=Plus\u002BJakarta\u002BSans:wght@300;400;500;600;700;800\u0026display=swap\u0022 rel=\u0022stylesheet\u0022\u003E\n  \u003C/head\u003E\n  \u003Cbody class=\u0022bg-slate-950 text-slate-100 antialiased font-sans selection:bg-cyan-500 selection:text-white\u0022\u003E\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\n    \u003Cscript type=\u0022module\u0022 src=\u0022/src/main.tsx\u0022\u003E\u003C/script\u003E\n  \u003C/body\u003E\n\u003C/html\u003E\n\n--- server output ---\n\r\n\u003E nlp-dashboard@0.0.0 dev\r\n\u003E vite\r\n\r\n\r\n  \u001B[32m\u001B[1mVITE\u001B[22m v8.3.4\u001B[39m  \u001B[2mready in \u001B[0m\u001B[1m363\u001B[22m\u001B[2m\u001B[0m ms\u001B[22m\r\n\r\n  \u001B[32m\u279C\u001B[39m  \u001B[1mLocal\u001B[22m:   \u001B[36mhttp://localhost:\u001B[1m3000\u001B[22m/\u001B[39m\r\n  \u001B[32m\u279C\u001B[39m  \u001B[1mNetwork\u001B[22m: \u001B[36mhttp://192.168.0.101:\u001B[1m3000\u001B[22m/\u001B[39m  \u001B[2mWi-Fi\u001B[22m\r\n",
+        "durationMs": 3149
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "ci"
+        ],
+        "cwd": "D:\\NLP DASHBOARD",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\NLP DASHBOARD",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\NLP DASHBOARD",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "dev-server-home-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\NLP DASHBOARD",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

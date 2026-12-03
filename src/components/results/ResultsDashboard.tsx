@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PipelineOutputData, IntelligenceResultDoc } from '../../types/results';
 import { ItemDetailDrawer } from './ItemDetailDrawer';
+import { formatRawMongoDocument } from '../dataset/documentInspection.js';
 import { 
   BarChart3, 
   Download, 
@@ -21,12 +22,16 @@ interface ResultsDashboardProps {
   data: PipelineOutputData | null;
   datasetName: string;
   pipelineName: string;
+  selectedTextField: string;
+  textFieldMode: 'auto' | 'manual';
 }
 
 export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   data,
   datasetName,
   pipelineName,
+  selectedTextField,
+  textFieldMode,
 }) => {
   const [selectedItem, setSelectedItem] = useState<IntelligenceResultDoc | null>(null);
   const [sentimentFilter, setSentimentFilter] = useState<string>('ALL');
@@ -75,9 +80,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchText = r.originalDoc.text.toLowerCase().includes(q);
-      const matchSource = r.originalDoc.source.toLowerCase().includes(q);
+      const originalDocument = formatRawMongoDocument(r.originalDoc.rawMongo) || '';
+      const matchOriginal = originalDocument.toLowerCase().includes(q);
       const matchEntity = r.entities.some(e => e.text.toLowerCase().includes(q));
-      if (!matchText && !matchSource && !matchEntity) return false;
+      if (!matchText && !matchOriginal && !matchEntity) return false;
     }
     return true;
   });
@@ -94,10 +100,9 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   };
 
   const handleExportCSV = () => {
-    const headers = ['DocID', 'Source', 'Domain', 'DomainScore', 'Sentiment', 'CompoundScore', 'VaderPos', 'VaderNeu', 'VaderNeg', 'EntitiesCount', 'SitreBullet', 'TextSnippet'];
+    const headers = ['DocID', 'Domain', 'DomainScore', 'Sentiment', 'CompoundScore', 'VaderPos', 'VaderNeu', 'VaderNeg', 'EntitiesCount', 'SitreBullet', 'TextSnippet'];
     const rows = records.map(r => [
       r.docId,
-      `"${(r.originalDoc?.source || '').replace(/"/g, '""')}"`,
       r.domain?.domain || 'N/A',
       r.domain?.score ?? 'N/A',
       r.perception.sentiment,
@@ -358,7 +363,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <table className="w-full text-left text-xs text-slate-300">
             <thead className="bg-slate-950 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 font-mono">
               <tr>
-                <th className="py-3 px-4">Doc & Source</th>
+                <th className="py-3 px-4">Document</th>
                 <th className="py-3 px-4">Analyzed Intelligence Content</th>
                 <th className="py-3 px-4 w-32">VADER Polarity</th>
                 <th className="py-3 px-4 w-32">VADER Breakdown</th>
@@ -369,10 +374,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <tbody className="divide-y divide-slate-800/60 font-sans">
               {filteredRecords.map(item => (
                 <tr key={item.docId} className="hover:bg-slate-800/40 transition-colors">
-                  {/* Doc & Source */}
+                  {/* Document */}
                   <td className="py-3.5 px-4">
                     <div className="font-semibold text-slate-200 truncate max-w-[140px]">
-                      {item.originalDoc.source}
+                      Document {item.docId}
                     </div>
                     <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                       _id: ...{item.docId.slice(-6)}
@@ -468,6 +473,8 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           item={selectedItem}
           onClose={() => setSelectedItem(null)}
           onUpdateValidation={handleUpdateValidation}
+          selectedTextField={selectedTextField}
+          textFieldMode={textFieldMode}
         />
       )}
     </div>

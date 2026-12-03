@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   DatasetFilter, 
   MongoDocument, 
@@ -48,7 +48,7 @@ export const App: React.FC = () => {
 
   // Dataset / Sampling State (Slice to extract for filtration)
   const [sampleSize, setSampleSize] = useState<number>(10);
-  const [samplingMethod, setSamplingMethod] = useState<'random' | 'first_n' | 'stratified' | 'recent'>('random');
+  const [samplingMethod, setSamplingMethod] = useState<'random' | 'first_n' | 'recent'>('random');
   const [filter, setFilter] = useState<DatasetFilter>({
     searchQuery: '',
     sourceTypes: [],
@@ -58,7 +58,8 @@ export const App: React.FC = () => {
     dateTo: '',
     sampleSize: 10,
     samplingMethod: 'random',
-    textField: 'auto',
+    textField: '',
+    textFieldMode: 'auto',
   });
 
   const [currentDocuments, setCurrentDocuments] = useState<MongoDocument[]>(MOCK_DATASETS[0].sampleData);
@@ -108,29 +109,67 @@ export const App: React.FC = () => {
   });
 
   const [resultsData, setResultsData] = useState<PipelineOutputData | null>(null);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(false);
+  const documentRequestSequence = useRef(0);
+  const collectionRequestSequence = useRef(0);
+  const activeDatasetDisplayName = isDemoMode
+    ? `Demo: ${selectedCollection}`
+    : `${activeDatabase}.${selectedCollection}`;
+
+  const clearDatasetState = () => {
+    documentRequestSequence.current += 1;
+    collectionRequestSequence.current += 1;
+    setCurrentDocuments([]);
+    setTotalInCollection(0);
+    setSelectedForNlpIds([]);
+    setInspectedDoc(null);
+    setResultsData(null);
+    setIsLoadingDocuments(false);
+  };
 
   // Connect to MongoDB via URI
   const handleConnectMongo = async (uri: string): Promise<boolean> => {
+    const requestSequence = ++collectionRequestSequence.current;
     setIsConnecting(true);
     setConnectionError(null);
 
     const result = await connectMongoByUri(uri);
+    if (requestSequence !== collectionRequestSequence.current) return false;
     setIsConnecting(false);
 
     if (result.ok) {
+      clearDatasetState();
+      const collectionsRequestSequence = collectionRequestSequence.current;
       setIsConnected(true);
       setIsDemoMode(false);
       setDatabases(result.databases);
       const targetDb = result.defaultDatabase || (result.databases[0]?.name ?? 'test');
       setActiveDatabase(targetDb);
+      setCollections([]);
+      setSelectedCollection('');
+      setIsLoadingDocuments(true);
 
-      const colls = await fetchCollectionsForDb(uri, targetDb);
-      setCollections(colls);
+      try {
+        const colls = await fetchCollectionsForDb(uri, targetDb);
+        if (collectionsRequestSequence !== collectionRequestSequence.current) return false;
+        setCollections(colls);
+        setFilter(prev => ({ ...prev, textField: '', textFieldMode: 'auto' }));
 
-      if (colls.length > 0) {
-        const firstColl = colls[0].name;
-        setSelectedCollection(firstColl);
-        loadCollectionDocuments(uri, targetDb, firstColl, sampleSize, samplingMethod, filter.searchQuery);
+        if (colls.length > 0) {
+          const firstColl = colls[0].name;
+          setSelectedCollection(firstColl);
+          loadCollectionDocuments(uri, targetDb, firstColl, sampleSize, samplingMethod, filter.searchQuery, '', 'auto');
+        } else {
+          setIsLoadingDocuments(false);
+        }
+      } catch (err) {
+        if (collectionsRequestSequence !== collectionRequestSequence.current) return false;
+        clearDatasetState();
+        setCollections([]);
+        setSelectedCollection('');
+        setIsConnected(false);
+        setConnectionError(err instanceof Error ? err.message : 'Failed to fetch MongoDB collections');
+        return false;
       }
 
       setCurrentJob(prev => ({
@@ -147,6 +186,13 @@ export const App: React.FC = () => {
       }));
       return true;
     } else {
+      if (!isDemoMode) {
+        clearDatasetState();
+        setDatabases([]);
+        setCollections([]);
+        setSelectedCollection('');
+        setActiveDatabase('');
+      }
       setIsConnected(false);
       setConnectionError(result.message);
       return false;
@@ -154,18 +200,38 @@ export const App: React.FC = () => {
   };
 
   const handleSelectDatabase = async (dbName: string) => {
+    clearDatasetState();
+    const requestSequence = ++collectionRequestSequence.current;
+    setCollections([]);
+    setSelectedCollection('');
+    setIsLoadingDocuments(true);
     setActiveDatabase(dbName);
-    const colls = await fetchCollectionsForDb(mongoUri, dbName);
-    setCollections(colls);
-    if (colls.length > 0) {
-      const firstColl = colls[0].name;
-      setSelectedCollection(firstColl);
-      loadCollectionDocuments(mongoUri, dbName, firstColl, sampleSize, samplingMethod, filter.searchQuery);
+    try {
+      const colls = await fetchCollectionsForDb(mongoUri, dbName);
+      if (requestSequence !== collectionRequestSequence.current) return;
+      setConnectionError(null);
+      setCollections(colls);
+      setFilter(prev => ({ ...prev, textField: '', textFieldMode: 'auto' }));
+      if (colls.length > 0) {
+        const firstColl = colls[0].name;
+        setSelectedCollection(firstColl);
+        loadCollectionDocuments(mongoUri, dbName, firstColl, sampleSize, samplingMethod, filter.searchQuery, '', 'auto');
+      } else {
+        setIsLoadingDocuments(false);
+      }
+    } catch (err) {
+      if (requestSequence !== collectionRequestSequence.current) return;
+      clearDatasetState();
+      setCollections([]);
+      setSelectedCollection('');
+      setConnectionError(err instanceof Error ? err.message : 'Failed to fetch MongoDB collections');
     }
   };
 
   const handleSelectCollection = (collName: string) => {
+    clearDatasetState();
     setSelectedCollection(collName);
+    setFilter(prev => ({ ...prev, textField: '', textFieldMode: 'auto' }));
 
     if (isDemoMode) {
       const ds = MOCK_DATASETS.find(d => d.collectionName === collName) || MOCK_DATASETS[0];
@@ -174,8 +240,9 @@ export const App: React.FC = () => {
       setTotalInCollection(ds.totalRecords);
       // Default select first few for NLP activity
       setSelectedForNlpIds(docs.slice(0, Math.min(5, docs.length)).map(d => d._id));
+      setIsLoadingDocuments(false);
     } else {
-      loadCollectionDocuments(mongoUri, activeDatabase, collName, sampleSize, samplingMethod, filter.searchQuery);
+      loadCollectionDocuments(mongoUri, activeDatabase, collName, sampleSize, samplingMethod, filter.searchQuery, '', 'auto');
     }
   };
 
@@ -184,24 +251,61 @@ export const App: React.FC = () => {
     database: string,
     collection: string,
     size: number,
-    method: 'random' | 'first_n' | 'stratified' | 'recent',
-    search: string
+    method: 'random' | 'first_n' | 'recent',
+    search: string,
+    textField: string,
+    textFieldMode: 'auto' | 'manual'
   ) => {
-    const res = await queryLiveMongoDocuments(uri, database, collection, size, method, search);
-    setCurrentDocuments(res.documents);
-    setTotalInCollection(res.totalInCollection);
-    // Auto-select first few by default for convenience
-    if (res.documents.length > 0) {
-      setSelectedForNlpIds(res.documents.slice(0, Math.min(5, res.documents.length)).map(d => d._id));
-    } else {
+    const requestSequence = ++documentRequestSequence.current;
+    setIsLoadingDocuments(true);
+    setResultsData(null);
+    setInspectedDoc(null);
+    try {
+      const res = await queryLiveMongoDocuments(
+        uri,
+        database,
+        collection,
+        size,
+        method,
+        search,
+        textField,
+        textFieldMode,
+      );
+      if (requestSequence !== documentRequestSequence.current) return;
+      setConnectionError(null);
+      setCurrentDocuments(res.documents);
+      setTotalInCollection(res.totalInCollection);
+      setIsLoadingDocuments(false);
+      if (res.documents.length > 0) {
+        setSelectedForNlpIds(res.documents.slice(0, Math.min(5, res.documents.length)).map(d => d._id));
+      } else {
+        setSelectedForNlpIds([]);
+      }
+    } catch (err) {
+      if (requestSequence !== documentRequestSequence.current) return;
+      setConnectionError(err instanceof Error ? err.message : 'Failed to query MongoDB documents');
+      setCurrentDocuments([]);
+      setTotalInCollection(0);
       setSelectedForNlpIds([]);
+      setIsLoadingDocuments(false);
     }
   };
 
   useEffect(() => {
     if (!isDemoMode && isConnected && selectedCollection) {
-      loadCollectionDocuments(mongoUri, activeDatabase, selectedCollection, sampleSize, samplingMethod, filter.searchQuery);
+      loadCollectionDocuments(
+        mongoUri,
+        activeDatabase,
+        selectedCollection,
+        sampleSize,
+        samplingMethod,
+        filter.searchQuery,
+        filter.textField || '',
+        filter.textFieldMode || 'auto',
+      );
     } else if (isDemoMode) {
+      setResultsData(null);
+      setInspectedDoc(null);
       const ds = MOCK_DATASETS.find(d => d.collectionName === selectedCollection) || MOCK_DATASETS[0];
       let filtered = [...ds.sampleData];
       if (filter.searchQuery.trim()) {
@@ -212,7 +316,7 @@ export const App: React.FC = () => {
       setCurrentDocuments(sliced);
       setTotalInCollection(ds.totalRecords);
     }
-  }, [sampleSize, samplingMethod, filter.searchQuery, isDemoMode, selectedCollection]);
+  }, [sampleSize, samplingMethod, filter.searchQuery, filter.textField, filter.textFieldMode, isDemoMode, selectedCollection]);
 
   // Selection handlers
   const handleToggleDocSelect = (docId: string) => {
@@ -235,7 +339,7 @@ export const App: React.FC = () => {
 
   // Filter visible documents
   const currentFilteredDocs = currentDocuments.filter(d => {
-    if (filter.sourceTypes.length > 0 && !filter.sourceTypes.includes(d.sourceType)) {
+    if (isDemoMode && filter.sourceTypes.length > 0 && !filter.sourceTypes.includes(d.sourceType || 'news')) {
       return false;
     }
     return true;
@@ -250,7 +354,7 @@ export const App: React.FC = () => {
 
   // Run NLP Pipeline Job on ONLY the chosen documents
   const handleRunJob = async () => {
-    if (jobRunning) return;
+    if (jobRunning || isLoadingDocuments) return;
 
     // Use ONLY documents chosen for NLP activity
     const targetDocs = documentsStagedForNlp.length > 0 ? documentsStagedForNlp : currentDocuments.slice(0, 1);
@@ -262,7 +366,7 @@ export const App: React.FC = () => {
     setCurrentJob(prev => ({
       ...prev,
       datasetId: selectedCollection,
-      datasetName: `${activeDatabase}.${selectedCollection}`,
+      datasetName: activeDatasetDisplayName,
       status: 'RUNNING',
       startTime: new Date().toISOString(),
       sampleSize: targetDocs.length,
@@ -287,8 +391,8 @@ export const App: React.FC = () => {
 
     try {
       const { execution, output } = await executePipelineJob(
+        activeDatasetDisplayName,
         selectedCollection,
-        `${activeDatabase}.${selectedCollection}`,
         activePipeline,
         targetDocs,
         targetDocs.length,
@@ -335,9 +439,9 @@ export const App: React.FC = () => {
     }
   };
 
-  const availableSourceTypes = Array.from(
-    new Set(currentDocuments.map(d => d.sourceType || 'news'))
-  );
+  const availableSourceTypes = isDemoMode
+    ? Array.from(new Set(currentDocuments.map(d => d.sourceType || 'news')))
+    : [];
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
@@ -371,6 +475,12 @@ export const App: React.FC = () => {
               collections={collections}
               selectedCollection={selectedCollection}
               onSelectCollection={handleSelectCollection}
+              selectedTextField={filter.textField || ''}
+              textFieldMode={filter.textFieldMode || 'auto'}
+              onTextFieldChange={(textField, textFieldMode) => {
+                setFilter(prev => ({ ...prev, textField, textFieldMode }));
+              }}
+              textPreview={currentDocuments.find(document => document.text.trim())?.text || ''}
               sampleSize={sampleSize}
               onSampleSizeChange={setSampleSize}
               samplingMethod={samplingMethod}
@@ -378,6 +488,7 @@ export const App: React.FC = () => {
               demoDatasets={MOCK_DATASETS}
               isDemoMode={isDemoMode}
               onToggleDemoMode={(val) => {
+                clearDatasetState();
                 setIsDemoMode(val);
                 if (val) {
                   setSelectedCollection(MOCK_DATASETS[0].collectionName);
@@ -385,6 +496,7 @@ export const App: React.FC = () => {
                   setCurrentDocuments(docs);
                   setTotalInCollection(MOCK_DATASETS[0].totalRecords);
                   setSelectedForNlpIds(docs.slice(0, Math.min(5, docs.length)).map(d => d._id));
+                  setIsLoadingDocuments(false);
                 }
               }}
             />
@@ -413,6 +525,9 @@ export const App: React.FC = () => {
 
             {/* Data Inspection Table with Checkbox Selection */}
             <div className="space-y-2">
+              {isLoadingDocuments && (
+                <p className="text-xs text-cyan-300" role="status">Loading MongoDB documents…</p>
+              )}
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Inspecting Extracted Records: <span className="text-cyan-400 font-mono">{selectedCollection}</span>
@@ -429,6 +544,8 @@ export const App: React.FC = () => {
                 onToggleDocSelect={handleToggleDocSelect}
                 onSelectAll={handleSelectAllVisible}
                 onDeselectAll={handleDeselectAll}
+                selectedTextField={filter.textField || ''}
+                textFieldMode={filter.textFieldMode || 'auto'}
               />
             </div>
           </div>
@@ -440,7 +557,7 @@ export const App: React.FC = () => {
             <PipelineBuilder
               pipeline={activePipeline}
               onPipelineChange={setActivePipeline}
-              datasetName={`${activeDatabase}.${selectedCollection}`}
+              datasetName={activeDatasetDisplayName}
               sampleSize={sampleSize}
               stagedDocumentsCount={documentsStagedForNlp.length}
               onBackToSelection={() => setActiveTab('dataset')}
@@ -472,10 +589,12 @@ export const App: React.FC = () => {
             <JobRunnerPanel
               dataset={{
                 id: selectedCollection,
-                name: `${activeDatabase}.${selectedCollection}`,
+                name: activeDatasetDisplayName,
                 collectionName: selectedCollection,
                 database: activeDatabase,
-                description: `Live MongoDB Collection: ${activeDatabase}.${selectedCollection}`,
+                description: isDemoMode
+                  ? `Demo dataset: ${selectedCollection}`
+                  : `Live MongoDB Collection: ${activeDatabase}.${selectedCollection}`,
                 totalRecords: totalInCollection,
                 sizeBytes: totalInCollection * 1500,
                 lastUpdated: new Date().toISOString(),
@@ -499,8 +618,10 @@ export const App: React.FC = () => {
           <div className="animate-in fade-in duration-200">
             <ResultsDashboard
               data={resultsData}
-              datasetName={`${activeDatabase}.${selectedCollection}`}
+              datasetName={activeDatasetDisplayName}
               pipelineName={activePipeline.name}
+              selectedTextField={filter.textField || ''}
+              textFieldMode={filter.textFieldMode || 'auto'}
             />
           </div>
         )}
@@ -528,6 +649,8 @@ export const App: React.FC = () => {
       {inspectedDoc && (
         <DocumentJsonViewer
           document={inspectedDoc}
+          selectedTextField={filter.textField || ''}
+          textFieldMode={filter.textFieldMode || 'auto'}
           onClose={() => setInspectedDoc(null)}
         />
       )}

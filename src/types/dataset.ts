@@ -1,15 +1,15 @@
 export interface MongoDocument {
   _id: string;
-  source: string;
-  sourceType: string;
-  timestamp: string;
+  source?: string;
+  sourceType?: string;
+  timestamp?: string;
   author?: string;
   title?: string;
   text: string;
-  language: string;
+  language?: string;
   url?: string;
-  rawMongo?: Record<string, any>;
-  metadata: {
+  rawMongo?: Record<string, unknown> | null;
+  metadata?: {
     engagementCount?: number;
     shares?: number;
     region?: string;
@@ -19,6 +19,8 @@ export interface MongoDocument {
     verified?: boolean;
     collection?: string;
     database?: string;
+    textField?: string | null;
+    textFieldMode?: 'auto' | 'manual';
     [key: string]: any;
   };
 }
@@ -29,6 +31,16 @@ export interface CollectionSummary {
   detectedTextField: string;
   fields: string[];
   sizeBytes: number;
+  sampledDocumentCount?: number;
+  fieldMetadata?: MongoFieldMetadata[];
+}
+
+export interface MongoFieldMetadata {
+  path: string;
+  observedTypes: string[];
+  documentsContainingField: number;
+  isTextField: boolean;
+  sampleValue: string | null;
 }
 
 export interface DatabaseSummary {
@@ -68,6 +80,7 @@ export interface DatasetFilter {
   dateFrom: string;
   dateTo: string;
   sampleSize: number;
-  samplingMethod: 'random' | 'first_n' | 'stratified' | 'recent';
+  samplingMethod: 'random' | 'first_n' | 'recent';
   textField?: string;
+  textFieldMode?: 'auto' | 'manual';
 }

@@ -2,6 +2,8 @@ import React from 'react';
 import { IntelligenceResultDoc } from '../../types/results';
 import { EntityHighlighter } from './EntityHighlighter';
 import { SentimentPolarityBar } from './SentimentPolarityBar';
+import { PerceptionRadar } from './PerceptionRadar';
+import { formatRawMongoDocument } from '../dataset/documentInspection.js';
 import { 
   X, 
   CheckCircle2, 
@@ -17,12 +19,16 @@ interface ItemDetailDrawerProps {
   item: IntelligenceResultDoc | null;
   onClose: () => void;
   onUpdateValidation: (docId: string, status: 'verified' | 'flagged' | 'corrected', notes?: string) => void;
+  selectedTextField: string;
+  textFieldMode: 'auto' | 'manual';
 }
 
 export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
   item,
   onClose,
   onUpdateValidation,
+  selectedTextField,
+  textFieldMode,
 }) => {
   const [analystNotes, setAnalystNotes] = React.useState('');
   const [feedbackSaved, setFeedbackSaved] = React.useState(false);
@@ -41,6 +47,10 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
     setTimeout(() => setFeedbackSaved(false), 2000);
   };
 
+  const rawMongoJson = formatRawMongoDocument(item.originalDoc.rawMongo);
+  const resolvedTextField = item.originalDoc.metadata?.textField || selectedTextField;
+  const resolvedTextFieldMode = item.originalDoc.metadata?.textFieldMode || textFieldMode;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in">
       <div className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
@@ -53,11 +63,8 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="text-sm font-bold text-white truncate max-w-md">
-                  {item.originalDoc.title || item.originalDoc.source}
+                  Document {item.docId}
                 </h3>
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-cyan-400 border border-slate-700">
-                  {item.originalDoc.sourceType}
-                </span>
               </div>
               <p className="text-xs text-slate-400 font-mono">Doc ID: {item.docId}</p>
             </div>
@@ -83,8 +90,31 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
                 {item.entities.length} entities identified
               </span>
             </div>
+            <p className="text-[11px] text-slate-500">
+              NLP text source:{' '}
+              {resolvedTextFieldMode === 'manual'
+                ? resolvedTextField || 'manual field not specified'
+                : resolvedTextField
+                  ? `automatic detection (${resolvedTextField})`
+                  : 'automatic detection (resolved field unavailable)'}
+            </p>
             <EntityHighlighter text={item.originalDoc.text} entities={item.entities} />
           </div>
+
+          <details className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-slate-300">
+              Original MongoDB Document
+            </summary>
+            {rawMongoJson ? (
+              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[11px] text-slate-400">
+                {rawMongoJson}
+              </pre>
+            ) : (
+              <p className="mt-3 text-xs text-slate-500">
+                Original MongoDB document is unavailable for this record.
+              </p>
+            )}
+          </details>
 
           {/* Domain Classification Badge & Scores */}
           {item.domain && (
@@ -135,9 +165,12 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
             </div>
           )}
 
-          {/* VADER Polarity Meter */}
-          <div>
+          {/* VADER Polarity & Emotion Spectrum */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <SentimentPolarityBar perception={item.perception} />
+            {item.perception.emotions && (
+              <PerceptionRadar emotions={item.perception.emotions} />
+            )}
           </div>
 
           {/* Keyphrases */}

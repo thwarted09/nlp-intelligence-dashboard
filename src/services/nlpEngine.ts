@@ -183,19 +183,20 @@ export function processSingleDocument(
     ? extractSummary(doc.text, doc.title)
     : { type: 'extractive' as const, bulletPoints: [], bulletsWithTraceability: [], tldr: doc.text.slice(0, 100) };
 
-  const isHighToxicity = doc.sourceType === 'telegram' || doc.text.toLowerCase().includes('leak') || doc.text.toLowerCase().includes('sabotage');
+  const sourceType = doc.sourceType ?? 'unknown';
+  const isHighToxicity = sourceType === 'telegram' || doc.text.toLowerCase().includes('leak') || doc.text.toLowerCase().includes('sabotage');
   const toxicityScore = isHighToxicity ? Number((0.65 + Math.random() * 0.28).toFixed(2)) : Number((0.04 + Math.random() * 0.15).toFixed(2));
   const propagandaProb = doc.metadata?.botLikelihoodScore || (isHighToxicity ? 0.82 : 0.08);
 
   const keyphrases = [
     { phrase: doc.metadata?.targetTopic || 'Geopolitical Strategy', score: 0.94 },
-    { phrase: doc.source, score: 0.82 },
+    { phrase: doc.source ?? '', score: 0.82 },
     { phrase: 'Maritime Corridor', score: 0.78 },
   ];
 
   const topics = [
     { topic: doc.metadata?.targetTopic || 'International Relations', confidence: 0.91 },
-    { topic: doc.sourceType.toUpperCase(), confidence: 0.85 },
+    { topic: sourceType.toUpperCase(), confidence: 0.85 },
   ];
 
   const overallConfidence = Number((0.82 + Math.random() * 0.15).toFixed(2));

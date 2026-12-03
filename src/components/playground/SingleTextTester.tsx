@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { PipelineWorkflow } from '../../types/nlp';
 import { IntelligenceResultDoc } from '../../types/results';
 import { processSingleDocument } from '../../services/nlpEngine';
+import { getBackendConfig } from '../../services/api';
 import { EntityHighlighter } from '../results/EntityHighlighter';
 import { SentimentPolarityBar } from '../results/SentimentPolarityBar';
 import { PerceptionRadar } from '../results/PerceptionRadar';
-import { Sparkles, Play, RotateCcw, Tag, ShieldCheck, Zap } from 'lucide-react';
+import { Sparkles, Play, RotateCcw, Tag, ShieldCheck, Zap, AlertCircle, Layers } from 'lucide-react';
 
 interface SingleTextTesterProps {
   pipeline: PipelineWorkflow;
@@ -17,6 +18,7 @@ export const SingleTextTester: React.FC<SingleTextTesterProps> = ({ pipeline }) 
   );
   const [result, setResult] = useState<IntelligenceResultDoc | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const sampleSnippets = [
     {
@@ -33,19 +35,68 @@ export const SingleTextTester: React.FC<SingleTextTesterProps> = ({ pipeline }) 
     },
   ];
 
-  const handleTest = () => {
+  const handleTest = async () => {
     setIsProcessing(true);
-    setTimeout(() => {
-      const mockDoc = {
-        _id: 'test-' + Date.now().toString(36),
-        source: 'Live Sandbox Input',
-        sourceType: 'news' as const,
-        timestamp: new Date().toISOString(),
-        text: inputText,
-        language: 'en',
-        metadata: { rawTokens: inputText.split(/\s+/).length, verified: true },
-      };
+    setErrorMsg(null);
+    const mockDoc = {
+      _id: 'test-' + Date.now().toString(36),
+      source: 'Live Sandbox Input',
+      sourceType: 'news' as const,
+      timestamp: new Date().toISOString(),
+      text: inputText,
+      language: 'en',
+      metadata: { rawTokens: inputText.split(/\s+/).length, verified: true },
+    };
 
+    const cfg = getBackendConfig();
+    if (cfg.mode === 'live') {
+      try {
+        // Ensure core live tasks (NER, Sentiment, Emotion, Domain Classification) run in playground
+        const existingTaskIds = new Set(pipeline.stages.map(s => s.taskId));
+        const stages = [...pipeline.stages];
+        for (const reqTask of ['ner', 'sentiment_perception', 'emotion_analysis', 'domain_classification'] as const) {
+          if (!existingTaskIds.has(reqTask)) {
+            stages.push({
+              stageId: `playground-${reqTask}`,
+              taskId: reqTask,
+              enabled: true,
+              selectedModel: reqTask,
+              parameters: {},
+              executionOrder: stages.length + 1,
+            });
+          }
+        }
+
+        const res = await fetch(`${cfg.baseUrl}/api/pipeline/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            documents: [mockDoc],
+            pipeline: { ...pipeline, stages },
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail?.message || errData.detail || `Backend returned HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const record = data.output?.records?.[0];
+        if (!record) {
+          throw new Error('Backend returned empty results.');
+        }
+        setResult(record);
+      } catch (err: any) {
+        setErrorMsg(err.message || `Failed to reach backend at ${cfg.baseUrl}`);
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+
+    setTimeout(() => {
       const out = processSingleDocument(mockDoc, pipeline);
       setResult(out);
       setIsProcessing(false);
@@ -123,6 +174,14 @@ export const SingleTextTester: React.FC<SingleTextTesterProps> = ({ pipeline }) 
         </div>
       </div>
 
+      {/* Error Banner */}
+      {errorMsg && (
+        <div className="flex items-center space-x-2 rounded-xl border border-rose-800/70 bg-rose-950/50 px-4 py-3 text-xs text-rose-300">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       {/* Sandbox Output Results */}
       {result && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6 animate-in fade-in">
@@ -135,6 +194,51 @@ export const SingleTextTester: React.FC<SingleTextTesterProps> = ({ pipeline }) 
               Processed in {result.processingTimeMs}ms
             </span>
           </div>
+
+          {/* Domain Classification */}
+          {result.domain && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-1.5">
+                  <Layers className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Domain Classification (Zero-Shot NLI)</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">
+                  {result.domain.model || 'zero-shot'}
+                </span>
+              </div>
+              <div className="flex items-center space-x-3">
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                    result.domain.domain === 'UNKNOWN'
+                      ? 'bg-slate-800 text-slate-400 border-slate-700'
+                      : 'bg-cyan-950/80 text-cyan-300 border-cyan-700/60'
+                  }`}
+                >
+                  {result.domain.domain}
+                </span>
+                <span className="text-xs font-mono text-slate-400">
+                  Confidence: <strong className="text-slate-200">{(result.domain.score * 100).toFixed(1)}%</strong>
+                </span>
+              </div>
+              {result.domain.all_scores && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
+                  {Object.entries(result.domain.all_scores)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 6)
+                    .map(([label, score]) => (
+                      <div
+                        key={label}
+                        className="flex items-center justify-between rounded bg-slate-900/90 px-2 py-1 text-[11px] font-mono border border-slate-800/80"
+                      >
+                        <span className="text-slate-300 truncate mr-2">{label}</span>
+                        <span className="text-cyan-400 shrink-0">{(score * 100).toFixed(1)}%</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Tagged text */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">

@@ -26,10 +26,14 @@ interface DatasetSelectorProps {
   collections: CollectionSummary[];
   selectedCollection: string;
   onSelectCollection: (collName: string) => void;
+  selectedTextField: string;
+  textFieldMode: 'auto' | 'manual';
+  onTextFieldChange: (fieldPath: string, mode: 'auto' | 'manual') => void;
+  textPreview: string;
   sampleSize: number;
   onSampleSizeChange: (size: number) => void;
-  samplingMethod: 'random' | 'first_n' | 'stratified' | 'recent';
-  onSamplingMethodChange: (method: 'random' | 'first_n' | 'stratified' | 'recent') => void;
+  samplingMethod: 'random' | 'first_n' | 'recent';
+  onSamplingMethodChange: (method: 'random' | 'first_n' | 'recent') => void;
   // Fallback demo collections
   demoDatasets: DatasetInfo[];
   isDemoMode: boolean;
@@ -49,6 +53,10 @@ export const DatasetSelector: React.FC<DatasetSelectorProps> = ({
   collections = [],
   selectedCollection,
   onSelectCollection,
+  selectedTextField,
+  textFieldMode,
+  onTextFieldChange,
+  textPreview,
   sampleSize,
   onSampleSizeChange,
   samplingMethod,
@@ -59,6 +67,8 @@ export const DatasetSelector: React.FC<DatasetSelectorProps> = ({
 }) => {
   const [inputUri, setInputUri] = useState(mongoUri || 'mongodb://localhost:27017');
   const samplePresets = [5, 10, 25, 50, 100, 250];
+  const selectedCollectionSummary = collections.find(collection => collection.name === selectedCollection);
+  const plausibleTextFields = selectedCollectionSummary?.fieldMetadata?.filter(field => field.isTextField) || [];
 
   const handleConnect = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -262,13 +272,20 @@ export const DatasetSelector: React.FC<DatasetSelectorProps> = ({
                     {coll.name}
                   </h4>
                   <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                    Text Field: <span className="text-cyan-300">{coll.detectedTextField || 'text'}</span>
+                    Text Field: <span className="text-cyan-300">{coll.detectedTextField || 'none detected'}</span>
                   </p>
 
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {(coll.fields || []).slice(0, 5).map(f => (
-                      <span key={f} className="text-[10px] font-mono text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
-                        {f}
+                  <div className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+                    {coll.fieldMetadata?.length ? coll.fieldMetadata.map(field => (
+                      <div key={field.path} className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                        <span className="min-w-0 break-all text-slate-400">{field.path}</span>
+                        <span className={field.isTextField ? 'shrink-0 text-cyan-300' : 'shrink-0 text-slate-600'}>
+                          {field.isTextField ? 'TEXT' : field.observedTypes.join(', ')}
+                        </span>
+                      </div>
+                    )) : (coll.fields || []).map(field => (
+                      <span key={field} className="mr-1 inline-block text-[10px] font-mono text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+                        {field}
                       </span>
                     ))}
                   </div>
@@ -294,6 +311,41 @@ export const DatasetSelector: React.FC<DatasetSelectorProps> = ({
           </div>
         )}
       </div>
+
+      {!isDemoMode && selectedCollectionSummary && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label htmlFor="mongo-text-field" className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              NLP Text Source
+            </label>
+            <select
+              id="mongo-text-field"
+              value={textFieldMode === 'manual' ? selectedTextField : ''}
+              onChange={event => {
+                const fieldPath = event.target.value;
+                onTextFieldChange(fieldPath, fieldPath ? 'manual' : 'auto');
+              }}
+              className="max-w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-cyan-200 focus:outline-none focus:border-cyan-400"
+            >
+              <option value="">Automatic detection{selectedCollectionSummary.detectedTextField ? ` (${selectedCollectionSummary.detectedTextField})` : ''}</option>
+              {plausibleTextFields.map(field => (
+                <option key={field.path} value={field.path}>Manual: {field.path}</option>
+              ))}
+            </select>
+          </div>
+          {!plausibleTextFields.length && (
+            <p className="text-xs text-amber-300">
+              No plausible text fields were detected in the schema sample. Automatic mode may produce empty text.
+            </p>
+          )}
+          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Extracted text preview</p>
+            <p className="whitespace-pre-wrap break-words text-xs text-slate-300">
+              {textPreview ? `${textPreview.slice(0, 280)}${textPreview.length > 280 ? '...' : ''}` : 'No non-empty text was extracted for the current sample.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Test Sample Size & Sampling Strategy */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">

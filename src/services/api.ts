@@ -21,6 +21,18 @@ const DEFAULT_CONFIG: BackendConfig = {
 
 let currentConfig: BackendConfig = { ...DEFAULT_CONFIG };
 
+async function mongoResponseError(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  const detail = data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (detail && typeof detail === 'object') {
+    return [detail.message, detail.diagnostic]
+      .filter((part): part is string => typeof part === 'string' && part.length > 0)
+      .join(': ') || fallback;
+  }
+  return fallback;
+}
+
 export function getBackendConfig(): BackendConfig {
   return currentConfig;
 }
@@ -70,12 +82,11 @@ export async function connectMongoByUri(uri: string): Promise<{
         message: data.message || 'Connected successfully',
       };
     } else {
-      const err = await res.json().catch(() => ({ detail: 'Failed to connect' }));
       return {
         ok: false,
         databases: [],
         defaultDatabase: '',
-        message: err.detail || 'Connection refused by MongoDB',
+        message: await mongoResponseError(res, 'Connection refused by MongoDB'),
       };
     }
   } catch (e: any) {
@@ -100,14 +111,14 @@ export async function fetchCollectionsForDb(uri: string, database: string): Prom
       signal: AbortSignal.timeout(5000),
     });
 
-    if (res.ok) {
-      const data = await res.json();
-      return data.collections || [];
+    if (!res.ok) {
+      throw new Error(await mongoResponseError(res, 'Failed to fetch MongoDB collections'));
     }
+    const data = await res.json();
+    return data.collections || [];
   } catch (e) {
-    console.error('Failed to fetch collections', e);
+    throw new Error(e instanceof Error ? e.message : 'Failed to fetch MongoDB collections');
   }
-  return [];
 }
 
 /**
@@ -118,9 +129,10 @@ export async function queryLiveMongoDocuments(
   database: string,
   collection: string,
   sampleSize: number,
-  samplingMethod: 'random' | 'first_n' | 'stratified' | 'recent',
+  samplingMethod: 'random' | 'first_n' | 'recent',
   searchQuery = '',
-  textField = 'auto'
+  textField = '',
+  textFieldMode: 'auto' | 'manual' = 'auto'
 ): Promise<{ documents: MongoDocument[]; totalInCollection: number }> {
   try {
     const res = await fetch(`${currentConfig.baseUrl}/api/mongo/query`, {
@@ -134,26 +146,22 @@ export async function queryLiveMongoDocuments(
         samplingMethod,
         searchQuery,
         textField,
+        textFieldMode,
       }),
       signal: AbortSignal.timeout(8000),
     });
 
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        documents: data.documents || [],
-        totalInCollection: data.totalInCollection || 0,
-      };
+    if (!res.ok) {
+      throw new Error(await mongoResponseError(res, 'Failed to query MongoDB documents'));
     }
+    const data = await res.json();
+    return {
+      documents: data.documents || [],
+      totalInCollection: data.totalInCollection || 0,
+    };
   } catch (e) {
-    console.warn('Live query failed, falling back to cached sample', e);
+    throw new Error(e instanceof Error ? e.message : 'Failed to query MongoDB documents');
   }
-
-  // Fallback if disconnected
-  return {
-    documents: [],
-    totalInCollection: 0,
-  };
 }
 
 export async function fetchDatasets(): Promise<DatasetInfo[]> {
@@ -170,12 +178,12 @@ export async function queryDatasetRecords(
   if (filter.searchQuery.trim()) {
     const q = filter.searchQuery.toLowerCase();
     docs = docs.filter(
-      d => d.text.toLowerCase().includes(q) || (d.title && d.title.toLowerCase().includes(q)) || d.source.toLowerCase().includes(q)
+      d => d.text.toLowerCase().includes(q) || (d.title && d.title.toLowerCase().includes(q)) || (d.source || '').toLowerCase().includes(q)
     );
   }
 
   if (filter.sourceTypes.length > 0) {
-    docs = docs.filter(d => filter.sourceTypes.includes(d.sourceType));
+    docs = docs.filter(d => filter.sourceTypes.includes(d.sourceType || 'news'));
   }
 
   const totalMatching = docs.length;
@@ -219,8 +227,8 @@ export async function executePipelineJob(
     if (onLog) onLog(entry);
   };
 
-  addLog('INFO', `Starting job ${jobId} on MongoDB collection '${collectionName}'`);
-  addLog('INFO', `Target test sample: ${documents.length} documents loaded directly from MongoDB link`);
+  addLog('INFO', `Starting job ${jobId} on dataset '${datasetName}'`);
+  addLog('INFO', `Target sample: ${documents.length} selected documents prepared for processing`);
   addLog('INFO', `Active Pipeline: '${pipeline.name}' (v${pipeline.version}) with ${activeStages.length} active stages`);
 
   // Try executing via live backend first
@@ -241,7 +249,9 @@ export async function executePipelineJob(
         let errMessage = `Backend returned HTTP ${res.status}`;
         try {
           const errData = await res.json();
-          if (errData.detail) errMessage = errData.detail;
+          const detail = errData?.detail;
+          if (typeof detail === 'string') errMessage = detail;
+          else if (detail && typeof detail.message === 'string') errMessage = detail.message;
           else if (errData.message) errMessage = errData.message;
         } catch (_) {}
         addLog('ERROR', `Inference request failed: ${errMessage}`);
@@ -254,7 +264,7 @@ export async function executePipelineJob(
         throw new Error('Invalid backend response: missing output payload');
       }
 
-      addLog('SUCCESS', `Backend completed inference across all ${documents.length} MongoDB records.`);
+      addLog('SUCCESS', `Backend completed inference across all ${documents.length} selected records.`);
       const execution: JobExecution = {
         jobId,
         datasetId: collectionName,
@@ -280,7 +290,7 @@ export async function executePipelineJob(
         logs,
         resultSummary: {
           avgLatencyPerDocMs: data.output.stats?.avgLatencyMs || 50,
-          totalTokensProcessed: documents.reduce((acc, d) => acc + (d.metadata.rawTokens || 50), 0),
+          totalTokensProcessed: documents.reduce((acc, d) => acc + (d.metadata?.rawTokens || 50), 0),
           entitiesExtractedCount: data.output.records.reduce((acc: number, r: any) => acc + (r.entities?.length || 0), 0),
           dominantSentiment: data.output.stats?.sentimentDistribution?.positive >= data.output.stats?.sentimentDistribution?.negative ? 'POSITIVE' : 'NEGATIVE',
           lowConfidenceCount: 0,
@@ -398,7 +408,7 @@ export async function executePipelineJob(
     logs,
     resultSummary: {
       avgLatencyPerDocMs: output.stats.avgLatencyMs,
-      totalTokensProcessed: documents.reduce((acc, d) => acc + (d.metadata.rawTokens || 50), 0),
+      totalTokensProcessed: documents.reduce((acc, d) => acc + (d.metadata?.rawTokens || 50), 0),
       entitiesExtractedCount: results.reduce((acc, r) => acc + r.entities.length, 0),
       dominantSentiment: pos >= neg && pos >= neu ? 'POSITIVE' : neg >= neu ? 'NEGATIVE' : 'NEUTRAL',
       lowConfidenceCount: 0,

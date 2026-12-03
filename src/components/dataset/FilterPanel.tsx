@@ -38,7 +38,9 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
     });
   };
 
-  const isFiltered = filter.searchQuery !== '' || filter.sourceTypes.length > 0;
+  const isFiltered = filter.searchQuery !== '' || (
+    availableSourceTypes.length > 0 && filter.sourceTypes.length > 0
+  );
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
@@ -73,29 +75,30 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
         </div>
       </div>
 
-      {/* Source Type Chips */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        <span className="text-[11px] font-medium text-slate-500 mr-1 flex items-center space-x-1">
-          <Filter className="h-3 w-3" />
-          <span>Source Type:</span>
-        </span>
-        {availableSourceTypes.map(type => {
-          const active = filter.sourceTypes.includes(type);
-          return (
-            <button
-              key={type}
-              onClick={() => handleSourceTypeToggle(type)}
-              className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-all capitalize ${
-                active
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border border-slate-800 hover:border-slate-700 hover:text-slate-300'
-              }`}
-            >
-              {type.replace('_', ' ')}
-            </button>
-          );
-        })}
-      </div>
+      {availableSourceTypes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="mr-1 flex items-center space-x-1 text-[11px] font-medium text-slate-500">
+            <Filter className="h-3 w-3" />
+            <span>Source Type:</span>
+          </span>
+          {availableSourceTypes.map(type => {
+            const active = filter.sourceTypes.includes(type);
+            return (
+              <button
+                key={type}
+                onClick={() => handleSourceTypeToggle(type)}
+                className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium capitalize transition-all ${
+                  active
+                    ? 'border border-cyan-500/40 bg-cyan-500/20 text-cyan-300'
+                    : 'border border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-300'
+                }`}
+              >
+                {type.replace('_', ' ')}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };
